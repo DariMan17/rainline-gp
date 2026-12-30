@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07111d">
+<title>Rainline GP 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111d;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 8px #000}
+.top{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;gap:8px}
+.panel{background:#071522c9;border:1px solid #ffffff28;border-radius:13px;padding:8px 11px;backdrop-filter:blur(8px);min-width:74px}
+.brand{font-size:10px;letter-spacing:.2em;color:#69e6ff;font-weight:950}.big{font-size:25px;font-weight:950;line-height:1.05}.small{font-size:10px;color:#aec4d3;font-weight:700}
+#banner{position:absolute;top:25%;left:50%;transform:translateX(-50%);font-size:clamp(27px,7vw,54px);font-weight:1000;letter-spacing:.06em;text-align:center;white-space:nowrap}
+.controls{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:0;right:0;padding:0 16px;display:flex;justify-content:space-between;align-items:end}
+.group{display:flex;gap:10px}.btn{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid #ffffff55;color:white;background:linear-gradient(#ffffff30,#071522d9);border-radius:17px;width:68px;height:64px;font-size:24px;font-weight:950;box-shadow:0 5px 18px #0008}
+.btn.down{background:#00bde788}.btn.accel{width:82px;height:82px;border-radius:50%;font-size:12px;background:linear-gradient(#ff5364,#a70e2a)}.btn.brake{width:66px;height:66px;border-radius:50%;font-size:10px;background:linear-gradient(#62798d,#14283a)}
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:22px;background:linear-gradient(#06101bbd,#06101b99)}
+.card{width:min(430px,100%);text-align:center;padding:25px 22px;border:1px solid #ffffff30;border-radius:24px;background:linear-gradient(145deg,#183047f2,#07121df2);box-shadow:0 20px 70px #000b}
+.card h1{font-size:clamp(34px,9vw,52px);line-height:.9;font-style:italic;letter-spacing:-.06em;margin:12px 0}.cyan{color:#62e8ff}.card p{font-size:13px;line-height:1.5;color:#c0d0dc}.tag{font-size:10px;letter-spacing:.2em;color:#6de8ff;font-weight:900}
+.startbtn{border:0;border-radius:14px;padding:15px 30px;background:linear-gradient(90deg,#00b9db,#0872d4);color:#fff;font-size:15px;font-weight:950;letter-spacing:.1em;margin-top:8px}
+#rotate{display:none;position:fixed;inset:0;background:#06101b;place-items:center;text-align:center;padding:25px}
+@media(orientation:portrait){#rotate{display:grid}}@media(orientation:landscape){#rotate{display:none}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="top">
+  <div class="panel"><div class="brand">RAINLINE GP · 3D</div><div class="small" id="lap">LAP 1 / 3</div><div class="small" id="pos">P4 / 4</div></div>
+  <div class="panel" style="text-align:center"><div class="big"><span id="speed">0</span></div><div class="small">KM/H</div></div>
+  <div class="panel" style="text-align:right"><div class="big" style="font-size:19px" id="clock">00:00</div><div class="small">RACE TIME</div></div>
+ </div>
+ <div id="banner"></div>
+ <div class="controls">
+  <div class="group"><button class="btn" id="left">◀</button><button class="btn" id="right">▶</button></div>
+  <div class="group"><button class="btn brake" id="brake">BRAKE</button><button class="btn accel" id="gas">ACCEL</button></div>
+ </div>
+</div>
+<div id="start"><div class="card"><div class="tag">WORLD RAIN SERIES · ROUND 01</div><h1>RAINLINE<br><span class="cyan">GRAND PRIX</span></h1><p>Fully 3D rainy-night circuit. Race three laps against three AI drivers.</p><p><b>Landscape mode recommended</b><br>◀ ▶ STEER · ACCEL TO GO · BRAKE TO SLOW</p><button class="startbtn" id="startBtn">START RACE</button></div></div>
+<div id="rotate"><div><div style="font-size:48px">↻</div><h2>Turn your iPhone sideways</h2><p>3D racing is designed for landscape play.</p></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x091522);
+scene.fog=new THREE.FogExp2(0x101f2d,0.007);
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,450);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9abbd2,0x17202a,1.25));
+const moon=new THREE.DirectionalLight(0xc6e5ff,2.0);moon.position.set(-35,55,-25);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);moon.shadow.camera.left=-65;moon.shadow.camera.right=65;moon.shadow.camera.top=65;moon.shadow.camera.bottom=-65;scene.add(moon);
+const fill=new THREE.PointLight(0x56bfff,75,110);fill.position.set(12,18,5);scene.add(fill);
+const redLight=new THREE.PointLight(0xff334b,45,75);redLight.position.set(-35,12,-8);scene.add(redLight);
+
+const mat=(color,metalness=0,roughness=.4)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
+const asphalt=mat(0x202a32,.38,.24),rubber=mat(0x080b10,.05,.65),carbon=mat(0x101820,.65,.28),white=mat(0xe4edf2,.25,.3),red=mat(0xe51d36,.58,.22),blue=mat(0x0874df,.62,.2),gold=mat(0xffb12c,.45,.24),glass=new THREE.MeshPhysicalMaterial({color:0x061827,metalness:.45,roughness:.08,clearcoat:1});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x142a28,.18,.3));ground.rotation.x=-Math.PI/2;ground.position.y=-.18;ground.receiveShadow=true;scene.add(ground);
+
+const RX=48,RZ=29,ROAD=11;
+function ringSurface(inner,outer,y,material,segments=240){
+ const verts=[],inds=[],uv=[];
+ for(let i=0;i<=segments;i++){let a=i/segments*Math.PI*2;for(let r of [inner,outer]){verts.push(Math.cos(a)*r,y,Math.sin(a)*r*.604);uv.push(i/segments,r/outer);}}
+ for(let i=0;i<segments;i++){let n=i*2;inds.push(n,n+2,n+1,n+1,n+2,n+3);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(inds);g.computeVertexNormals();let mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;scene.add(mesh);return mesh;
+}
+ringSurface(0,0,0,asphalt,8); // harmless empty placeholder
+ringSurface(RX-ROAD,RX+ROAD,.015,asphalt);
+ringSurface(RX-ROAD-1.1,RX-ROAD,.04,mat(0xe43a45,.1,.4));
+ringSurface(RX+ROAD,RX+ROAD+1.1,.04,mat(0xe43a45,.1,.4));
+ringSurface(RX-ROAD-.22,RX-ROAD-.02,.06,white);
+ringSurface(RX+ROAD+.02,RX+ROAD+.22,.06,white);
+// Dashed centre line around oval
+for(let i=0;i<120;i+=2){let a=i/120*Math.PI*2;let x=Math.cos(a)*RX,z=Math.sin(a)*RZ;let dash=new THREE.Mesh(new THREE.BoxGeometry(1.5,.035,.12),white);dash.position.set(x,.055,z);dash.rotation.y=-a;scene.add(dash);}
+// Puddle patches with reflective sheen
+const puddleMat=new THREE.MeshPhysicalMaterial({color:0x40596b,metalness:.65,roughness:.08,transparent:true,opacity:.48});
+for(let i=0;i<65;i++){let a=Math.random()*Math.PI*2,r=RX-ROAD+Math.random()*ROAD*2;let p=new THREE.Mesh(new THREE.CircleGeometry(.25+Math.random()*1.1,16),puddleMat);p.rotation.x=-Math.PI/2;p.position.set(Math.cos(a)*r,.065,Math.sin(a)*r*.604);p.scale.y=.3;scene.add(p);}
+
+function ovalPoint(t,lane=0){let a=t;let x=Math.cos(a)*(RX+lane),z=Math.sin(a)*(RZ+lane*.604);let tangent=new THREE.Vector3(-Math.sin(a)*RX,0,Math.cos(a)*RZ).normalize();return {p:new THREE.Vector3(x,.1,z),yaw:Math.atan2(tangent.x,tangent.z)};}
+function buildCar(color){
+ const root=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(3.4,.48,1.45),mat(color,.62,.22));body.position.y=.66;body.castShadow=true;root.add(body);
+ const nose=new THREE.Mesh(new THREE.ConeGeometry(.48,2.1,4),mat(color,.6,.22));nose.rotation.x=Math.PI/2;nose.rotation.z=Math.PI/4;nose.scale.set(1,.65,1);nose.position.set(0,.63,1.65);nose.castShadow=true;root.add(nose);
+ const sidepodMat=mat(color,.55,.25);
+ for(let s of [-1,1]){let pod=new THREE.Mesh(new THREE.BoxGeometry(1.35,.48,.42),sidepodMat);pod.position.set(s*.78,.53,-.05);root.add(pod);}
+ const cockpit=new THREE.Mesh(new THREE.SphereGeometry(.57,20,12),glass);cockpit.scale.set(.75,.48,1.05);cockpit.position.set(0,1.02,-.18);root.add(cockpit);
+ const halo=new THREE.Mesh(new THREE.TorusGeometry(.38,.045,8,24,Math.PI),carbon);halo.rotation.x=Math.PI/2;halo.position.set(0,1.17,.1);root.add(halo);
+ const wing=new THREE.Mesh(new THREE.BoxGeometry(2.8,.12,.38),carbon);wing.position.set(0,.7,-1.75);root.add(wing);
+ const frontWing=new THREE.Mesh(new THREE.BoxGeometry(3.25,.12,.5),carbon);frontWing.position.set(0,.38,2.2);root.add(frontWing);
+ const tireGeo=new THREE.CylinderGeometry(.43,.43,.27,20);tireGeo.rotateZ(Math.PI/2);
+ for(let x of [-1.45,1.45])for(let z of [-1.2,1.45]){let tire=new THREE.Mesh(tireGeo,rubber);tire.position.set(x,.48,z);tire.castShadow=true;root.add(tire);let hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.285,16),gold);hub.rotation.z=Math.PI/2;hub.position.copy(tire.position);root.add(hub);}
+ const lightMat=new THREE.MeshBasicMaterial({color:0xb8edff});
+ for(let x of [-.9,.9]){let lamp=new THREE.Mesh(new THREE.BoxGeometry(.24,.08,.08),lightMat);lamp.position.set(x,.52,2.35);root.add(lamp);}
+ return root;
+}
+const player=buildCar(0xe51d36);scene.add(player);
+const ai=[
+ {car:buildCar(0x0874df),t:.18,lane:-3.5,speed:.00175},
+ {car:buildCar(0xe6edf2),t:.33,lane:3.5,speed:.00167},
+ {car:buildCar(0xffae24),t:.47,lane:0,speed:.00162}
+];ai.forEach(o=>scene.add(o.car));
+
+// Clouds: layered soft-looking low-poly banks
+const cloudMat=new THREE.MeshStandardMaterial({color:0x263746,roughness:1,transparent:true,opacity:.83});
+for(let i=0;i<18;i++){let group=new THREE.Group();let cx=(Math.random()-.5)*160,cz=(Math.random()-.5)*100;
+ for(let j=0;j<5;j++){let s=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*5,9,7),cloudMat);s.position.set((Math.random()-.5)*12,Math.random()*3,(Math.random()-.5)*10);group.add(s);}
+ group.position.set(cx,19+Math.random()*10,cz);scene.add(group);}
+
+// Trackside floodlights, grandstands and barriers
+for(let i=0;i<32;i++){let a=i/32*Math.PI*2;let x=Math.cos(a)*(RX+ROAD+5),z=Math.sin(a)*(RZ+ROAD+3)*.604;
+ let pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,8,8),carbon);pole.position.set(x,4,z);pole.castShadow=true;scene.add(pole);
+ let head=new THREE.Mesh(new THREE.BoxGeometry(2,.35,.6),white);head.position.set(x,8,z);scene.add(head);
+ if(i%4===0){let lamp=new THREE.PointLight(0x9ddcff,28,27);lamp.position.set(x,7.6,z);scene.add(lamp);}
+}
+// start/finish stripe across track
+const stripe=new THREE.Mesh(new THREE.BoxGeometry(.8,.035,ROAD*2),white);stripe.position.set(RX,.075,0);scene.add(stripe);
+
+// Rain particle points, refreshed each frame
+const rainCount=1100,rainPositions=new Float32Array(rainCount*3);
+for(let i=0;i<rainCount;i++){rainPositions[i*3]=(Math.random()-.5)*130;rainPositions[i*3+1]=Math.random()*42;rainPositions[i*3+2]=(Math.random()-.5)*100;}
+const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
+const rainPoints=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xb8d9ef,size:.12,transparent:true,opacity:.65}));scene.add(rainPoints);
+
+let running=false,finished=false,elapsed=0,speed=0,progress=0,lap=1,lane=0,steer=0,gas=false,brake=false,last=performance.now();
+const totalLaps=3,lapLength=Math.PI*2;
+function reset(){elapsed=0;speed=0;progress=0;lap=1;lane=0;finished=false;ai[0].t=.18;ai[1].t=.33;ai[2].t=.47;updateHUD();}
+function updateHUD(){document.getElementById('lap').textContent=`LAP ${Math.min(lap,totalLaps)} / ${totalLaps}`;}
+function hold(id,on,off){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();on();el.classList.add('down');el.setPointerCapture(e.pointerId);});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>{off();el.classList.remove('down');}));}
+hold('left',()=>steer=-1,()=>{if(steer===-1)steer=0;});hold('right',()=>steer=1,()=>{if(steer===1)steer=0;});hold('gas',()=>gas=true,()=>gas=false);hold('brake',()=>brake=true,()=>brake=false);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')steer=-1;if(e.key==='ArrowRight')steer=1;if(e.key==='ArrowUp')gas=true;if(e.key==='ArrowDown')brake=true;});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')steer=0;if(e.key==='ArrowUp')gas=false;if(e.key==='ArrowDown')brake=false;});
+document.getElementById('startBtn').onclick=()=>{reset();running=true;document.getElementById('start').style.display='none';document.getElementById('banner').textContent='LIGHTS OUT!';setTimeout(()=>document.getElementById('banner').textContent='',1000);};
+
+function update(dt){
+ if(running&&!finished){
+  elapsed+=dt;speed=THREE.MathUtils.clamp(speed+(gas?115:0)-(brake?190:0)-22,0,270);
+  lane=THREE.MathUtils.clamp(lane+steer*dt*(speed/100+0.5),-8.5,8.5);
+  progress+=speed*dt*.0014;
+  if(progress>=lapLength){progress-=lapLength;lap++;updateHUD();if(lap>totalLaps){finished=true;running=false;document.getElementById('banner').innerHTML='🏁 FINISHED!';}}
+  ai.forEach((o,i)=>{o.t+=o.speed*dt*(1+(i===0?.02:0));if(o.t>=lapLength)o.t-=lapLength;let q=ovalPoint(o.t,o.lane);o.car.position.copy(q.p);o.car.rotation.y=q.yaw;});
+ }
+ const q=ovalPoint(progress,lane);player.position.copy(q.p);player.position.y=.12;player.rotation.y=q.yaw;
+ // camera follows behind car with a little lateral offset
+ const forward=new THREE.Vector3(Math.sin(q.yaw),0,Math.cos(q.yaw));
+ const desired=player.position.clone().addScaledVector(forward,-12).add(new THREE.Vector3(0,6,0));
+ camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(player.position.clone().addScaledVector(forward,8).add(new THREE.Vector3(0,1.2,0)));
+ // animate rain downward
+ const arr=rainGeo.attributes.position.array;
+ for(let i=0;i<rainCount;i++){arr[i*3+1]-=(18+speed*.025)*dt;if(arr[i*3+1]<0){arr[i*3+1]=38+Math.random()*8;arr[i*3]=(Math.random()-.5)*130;arr[i*3+2]=(Math.random()-.5)*100;}}
+ rainGeo.attributes.position.needsUpdate=true;
+ document.getElementById('speed').textContent=Math.round(speed);
+ document.getElementById('clock').textContent=`${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(Math.floor(elapsed%60)).padStart(2,'0')}`;
+ let ahead=ai.filter(o=>((o.t-progress+lapLength)%lapLength)<Math.PI).length;
+ document.getElementById('pos').textContent=`P${Math.min(4,ahead+1)} / 4`;
+}
+function animate(now){let dt=Math.min((now-last)/1000,.04);last=now;update(dt);renderer.render(scene,camera);requestAnimationFrame(animate);}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
+</script>
+</body>
+</html>
